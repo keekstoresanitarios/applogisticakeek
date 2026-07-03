@@ -1,0 +1,1332 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Gestión de pedidos - Sanitarios y Griferías</title>
+<style>
+  :root {
+    --bg: #ffffff;
+    --bg-secondary: #f4f3ef;
+    --bg-tertiary: #ebe9e3;
+    --text: #1a1a18;
+    --text-secondary: #5f5e5a;
+    --border: rgba(0,0,0,0.12);
+    --info: #185fa5;
+    --info-bg: #e6f1fb;
+    --amber: #854f0b;
+    --amber-bg: #faeeda;
+    --teal: #085041;
+    --teal-bg: #e1f5ee;
+    --blue: #0c447c;
+    --blue-bg: #e6f1fb;
+    --coral: #993c1d;
+    --coral-bg: #faece7;
+  }
+  * { box-sizing: border-box; }
+  body {
+    font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif;
+    background: var(--bg-tertiary);
+    margin: 0;
+    padding: 16px;
+    color: var(--text);
+  }
+  .container { max-width: 520px; margin: 0 auto; }
+  h1 { font-size: 18px; font-weight: 600; margin: 0 0 16px; }
+  .card {
+    background: var(--bg);
+    border: 1px solid var(--border);
+    border-radius: 12px;
+    padding: 16px;
+    margin-bottom: 12px;
+  }
+  label { font-size: 13px; color: var(--text-secondary); display: block; margin-bottom: 4px; }
+  input, select, textarea {
+    width: 100%;
+    padding: 10px;
+    border: 1px solid var(--border);
+    border-radius: 8px;
+    font-size: 14px;
+    background: var(--bg);
+    color: var(--text);
+    font-family: inherit;
+  }
+  button {
+    background: var(--bg);
+    border: 1px solid var(--border);
+    border-radius: 8px;
+    padding: 8px 14px;
+    font-size: 13px;
+    cursor: pointer;
+    color: var(--text);
+    font-family: inherit;
+  }
+  button:active { transform: scale(0.98); }
+  .btn-primary { border-color: var(--info); color: var(--info); font-weight: 600; }
+  .btn-whatsapp { border-color: #1d9e75; color: #0f6e56; }
+  .roles { display: flex; gap: 8px; margin-bottom: 16px; border-bottom: 1px solid var(--border); padding-bottom: 8px; }
+  .roles button { font-weight: 400; flex: 1; }
+  .roles button.active { font-weight: 600; border-color: var(--info); color: var(--info); }
+  .tabs { display: flex; gap: 8px; margin-bottom: 12px; }
+  .tabs button.active { font-weight: 600; }
+  .badge { padding: 2px 10px; border-radius: 6px; font-size: 12px; }
+  .badge-pendiente { background: var(--amber-bg); color: var(--amber); }
+  .badge-camino { background: var(--blue-bg); color: var(--blue); }
+  .badge-entregado { background: var(--teal-bg); color: var(--teal); }
+  .badge-sinfacturar { background: var(--coral-bg); color: var(--coral); }
+  .badge-facturado { background: var(--teal-bg); color: var(--teal); }
+  .order-title { font-weight: 600; font-size: 15px; margin: 0; }
+  .order-sub { font-size: 13px; color: var(--text-secondary); margin: 2px 0 0; }
+  .order-detail { font-size: 13px; color: var(--text-secondary); margin: 8px 0 4px; white-space: pre-wrap; }
+  .order-total { font-weight: 600; font-size: 15px; margin: 0; }
+  .row { display: flex; justify-content: space-between; align-items: flex-start; margin-bottom: 6px; }
+  .row-bottom { display: flex; justify-content: space-between; align-items: center; gap: 8px; flex-wrap: wrap; }
+  .actions { display: flex; gap: 6px; flex-wrap: wrap; }
+  .empty { font-size: 13px; color: var(--text-secondary); text-align: center; padding: 20px 0; }
+  .form-grid { display: grid; gap: 10px; margin-top: 10px; }
+  .form-actions { display: flex; gap: 8px; margin-top: 12px; }
+  .small-muted { font-size: 12px; color: var(--text-secondary); margin: 0 0 12px; }
+  a { text-decoration: none; }
+  .view { display: none; }
+  .view.active { display: block; }
+</style>
+</head>
+<body>
+<div class="container">
+  <div style="display:flex;justify-content:space-between;align-items:center;gap:8px">
+    <h1 style="margin:0">📦 Sanitarios y Griferías - Gestión de pedidos</h1>
+    <button id="config-btn" title="Conectar con Google Sheets" style="flex-shrink:0">⚙️</button>
+  </div>
+  <p id="sync-status" class="small-muted" style="margin:2px 0 16px"></p>
+
+  <div class="roles">
+    <button id="role-vendedor" class="active">💬 Vendedor</button>
+    <button id="role-deposito">📋 Depósito</button>
+    <button id="role-facturacion">🧾 Remito</button>
+    <button id="role-chofer">🚚 Chofer</button>
+    <button id="role-calendario">📅 Calendario</button>
+  </div>
+
+  <!-- VENDEDOR -->
+  <div id="view-vendedor" class="view active">
+    <div class="card">
+      <p class="small-muted">Pegá el texto del pedido como te llega por WhatsApp</p>
+      <textarea id="raw-input" rows="4" placeholder="ZONA SUR +54 9 11 6515-3106 ~Gustavo entrega 2406 Direccion av 9 de julio 2202 Lanus Pedido 1 inodoro prusia $159.000 1 kit $10.000 Envio $10.000 Total $179.000"></textarea>
+      <div style="display:flex;gap:8px;margin-top:8px">
+        <button id="parse-btn">🪄 Interpretar pedido</button>
+        <button id="clear-btn">Limpiar</button>
+      </div>
+      <div class="form-grid">
+        <div>
+          <label>Sucursal</label>
+          <select id="f-sucursal">
+            <option value="">Seleccionar...</option>
+            <option value="Cañuelas">Cañuelas</option>
+            <option value="San Justo">San Justo</option>
+          </select>
+        </div>
+        <div>
+          <label>Vendedor/a</label>
+          <select id="f-vendedor"><option value="">Elegí la sucursal primero</option></select>
+        </div>
+        <div>
+          <label>Zona</label>
+          <input id="f-zona">
+        </div>
+        <div>
+          <label>Localidad</label>
+          <input id="f-localidad" placeholder="Ej: Lanús, La Plata, Escobar">
+        </div>
+        <div>
+          <label>Cliente</label>
+          <input id="f-cliente">
+        </div>
+        <div>
+          <label>Teléfono</label>
+          <input id="f-telefono">
+        </div>
+        <div>
+          <label>Chofer asignado</label>
+          <input id="f-chofer">
+        </div>
+        <div>
+          <label>Fecha de entrega</label>
+          <input id="f-fecha" placeholder="dd/mm">
+        </div>
+        <div>
+          <label>Dirección (calle y número, sin "entre calles")</label>
+          <input id="f-direccion" placeholder="Ej: Av 9 de Julio 2202">
+        </div>
+        <div>
+          <label>Entre calles</label>
+          <input id="f-entrecalles" placeholder="Ej: entre Mitre y Belgrano">
+        </div>
+        <div>
+          <label>Aclaración del pedido</label>
+          <input id="f-notapedido" placeholder="Ej: tocar timbre, dejar en portería">
+        </div>
+        <div>
+          <label>Pedido (detalle de productos)</label>
+          <textarea id="f-detalle" rows="2"></textarea>
+        </div>
+        <div>
+          <label>Envío ($)</label>
+          <input id="f-envio">
+        </div>
+        <div>
+          <label>Total ($)</label>
+          <input id="f-total">
+        </div>
+      </div>
+      <div class="form-actions">
+        <button class="btn-primary" id="save-btn">Guardar pedido</button>
+      </div>
+    </div>
+    <p class="small-muted" style="margin-top:1.5rem">Filtrar por sucursal</p>
+    <div class="tabs" id="vendedor-sucursal-filter">
+      <button class="suc-filtro active" data-suc="">Todas</button>
+      <button class="suc-filtro" data-suc="Cañuelas">Cañuelas</button>
+      <button class="suc-filtro" data-suc="San Justo">San Justo</button>
+    </div>
+    <p class="small-muted" style="margin-top:1.5rem">Pedidos cargados recientemente</p>
+    <div id="vendedor-list"></div>
+  </div>
+
+  <!-- FACTURACION -->
+  <div id="view-facturacion" class="view">
+    <p class="small-muted">Pedidos sin remito</p>
+    <div class="tabs" id="facturacion-sucursal-filter">
+      <button class="suc-filtro-fact active" data-suc="">Todas</button>
+      <button class="suc-filtro-fact" data-suc="Cañuelas">Cañuelas</button>
+      <button class="suc-filtro-fact" data-suc="San Justo">San Justo</button>
+    </div>
+    <div id="facturacion-list"></div>
+  </div>
+
+  <!-- CHOFER -->
+  <div id="view-chofer" class="view">
+    <div class="card">
+      <label for="chofer-name">Elegí tu nombre</label>
+      <select id="chofer-name"><option value="">Seleccioná un chofer...</option></select>
+    </div>
+    <div class="card" style="display:flex;gap:10px;flex-wrap:wrap;align-items:flex-end">
+      <div style="flex:1;min-width:130px">
+        <label for="chofer-zona-filter">Zona</label>
+        <select id="chofer-zona-filter"><option value="">Todas las zonas</option></select>
+      </div>
+      <div style="display:flex;align-items:center;gap:6px;padding-bottom:9px">
+        <input type="checkbox" id="chofer-solo-hoy" style="width:auto">
+        <label for="chofer-solo-hoy" style="margin:0">Solo entregas de hoy</label>
+      </div>
+    </div>
+    <div class="tabs">
+      <button id="ctab-pend" class="active">⏳ Pendientes</button>
+      <button id="ctab-entreg">✅ Entregados</button>
+    </div>
+    <button id="sugerir-btn" class="btn-primary" style="margin-bottom:6px;width:100%">🧭 Sugerir orden de entrega (por cercanía al depósito)</button>
+    <p id="sugerir-status" class="small-muted"></p>
+    <p class="small-muted">Tocá la dirección de cada pedido para abrirla directo en Google Maps.</p>
+    <div id="chofer-list"></div>
+  </div>
+
+  <!-- DEPOSITO -->
+  <div id="view-deposito" class="view">
+    <div class="card">
+      <label for="deposito-name">Encargado/a</label>
+      <input id="deposito-name" placeholder="Ej: Marcela" value="Marcela">
+    </div>
+    <p class="small-muted">Confirmá acá que se cargó cada producto antes de que el pedido salga a reparto. Si falta algo, reprogramá desde acá mismo.</p>
+    <div class="tabs" id="deposito-sucursal-filter">
+      <button class="suc-filtro-dep active" data-suc="">Todas</button>
+      <button class="suc-filtro-dep" data-suc="Cañuelas">Cañuelas</button>
+      <button class="suc-filtro-dep" data-suc="San Justo">San Justo</button>
+    </div>
+    <div class="tabs">
+      <button id="dtab-pend" class="active">🟡 Por verificar</button>
+      <button id="dtab-ok">✅ Verificados</button>
+    </div>
+    <div id="deposito-list"></div>
+  </div>
+
+  <!-- CALENDARIO -->
+  <div id="view-calendario" class="view">
+    <div id="calendario-list"></div>
+  </div>
+</div>
+
+<datalist id="choferes-conocidos"></datalist>
+
+<div id="modal-overlay" style="display:none;position:fixed;inset:0;background:rgba(0,0,0,0.55);z-index:1000;align-items:center;justify-content:center;padding:16px">
+  <div id="modal-box" style="background:var(--bg);border-radius:12px;padding:18px;max-width:420px;width:100%;max-height:85vh;overflow-y:auto">
+    <div id="modal-content"></div>
+  </div>
+</div>
+
+<script>
+const STORAGE_KEY = 'pedidos_sanitarios_local';
+const GEOCODE_CACHE_KEY = 'geocode_cache_sanitarios';
+const DEPOT_ADDRESS = 'Venezuela 3060, San Justo, La Matanza, Buenos Aires, Argentina';
+const VENDEDORES_POR_SUCURSAL = {
+  'Cañuelas': ['Facundo', 'Marina'],
+  'San Justo': ['Tamara', 'Karina', 'Fede']
+};
+const CHOFERES_CONOCIDOS = ['Brian', 'Eze', 'Richard', 'Nico', 'Facu'];
+let vendedorSucursalFiltro = '';
+let facturacionSucursalFiltro = '';
+let depositoSucursalFiltro = '';
+
+// --- Modal propio (reemplaza alert/confirm/prompt, que no son confiables en todos los navegadores) ---
+function closeModal() {
+  document.getElementById('modal-overlay').style.display = 'none';
+  document.getElementById('modal-content').innerHTML = '';
+}
+function openModalHtml(html) {
+  document.getElementById('modal-content').innerHTML = html;
+  document.getElementById('modal-overlay').style.display = 'flex';
+}
+document.getElementById('modal-overlay').addEventListener('click', (e) => {
+  if (e.target.id === 'modal-overlay') closeModal();
+});
+
+function showAviso(mensaje) {
+  openModalHtml(`
+    <p style="margin:0 0 14px;font-size:14px">${mensaje}</p>
+    <div style="display:flex;justify-content:flex-end">
+      <button class="btn-primary" id="modal-ok-btn">Entendido</button>
+    </div>
+  `);
+  document.getElementById('modal-ok-btn').onclick = closeModal;
+}
+
+function showConfirmacion(mensaje, textoConfirmar) {
+  return new Promise((resolve) => {
+    openModalHtml(`
+      <p style="margin:0 0 14px;font-size:14px">${mensaje}</p>
+      <div style="display:flex;justify-content:flex-end;gap:8px">
+        <button id="modal-cancel-btn">Cancelar</button>
+        <button class="btn-primary" id="modal-confirm-btn">${textoConfirmar || 'Confirmar'}</button>
+      </div>
+    `);
+    document.getElementById('modal-cancel-btn').onclick = () => { closeModal(); resolve(false); };
+    document.getElementById('modal-confirm-btn').onclick = () => { closeModal(); resolve(true); };
+  });
+}
+let choferTab = 'pendiente';
+let ordersCache = [];
+let suggestedOrder = null; // { [orderId]: { distanceKm, rank } } cuando hay una sugerencia activa
+
+// Wrappers seguros de localStorage: en algunos navegadores móviles, abrir el
+// archivo HTML directamente (sin subirlo a un link) bloquea localStorage y
+// hace que TODO el script se corte de golpe. Con estos wrappers, si falla,
+// la app sigue funcionando (solo no guarda nada localmente en ese caso).
+function storageGet(key) {
+  try { return localStorage.getItem(key); } catch (e) { return null; }
+}
+function storageSet(key, value) {
+  try { localStorage.setItem(key, value); } catch (e) { /* almacenamiento no disponible */ }
+}
+function storageRemove(key) {
+  try { localStorage.removeItem(key); } catch (e) { /* almacenamiento no disponible */ }
+}
+
+function loadGeoCache() {
+  try { return JSON.parse(storageGet(GEOCODE_CACHE_KEY)) || {}; }
+  catch (e) { return {}; }
+}
+function saveGeoCache(cache) {
+  storageSet(GEOCODE_CACHE_KEY, JSON.stringify(cache));
+}
+
+// Geocodifica una dirección usando Nominatim (OpenStreetMap), con caché local
+async function geocodeAddress(address) {
+  const cache = loadGeoCache();
+  const key = address.trim().toLowerCase();
+  if (cache[key]) return cache[key];
+  try {
+    const url = `https://nominatim.openstreetmap.org/search?format=json&limit=1&countrycodes=ar&q=${encodeURIComponent(address)}`;
+    const res = await fetch(url);
+    const data = await res.json();
+    if (!data || !data[0]) return null;
+    const coords = { lat: parseFloat(data[0].lat), lon: parseFloat(data[0].lon) };
+    cache[key] = coords;
+    saveGeoCache(cache);
+    return coords;
+  } catch (e) {
+    return null;
+  }
+}
+
+// Distancia en línea recta (km) entre dos coordenadas
+function haversineKm(lat1, lon1, lat2, lon2) {
+  const R = 6371;
+  const dLat = (lat2 - lat1) * Math.PI / 180;
+  const dLon = (lon2 - lon1) * Math.PI / 180;
+  const a = Math.sin(dLat/2) ** 2 + Math.cos(lat1 * Math.PI/180) * Math.cos(lat2 * Math.PI/180) * Math.sin(dLon/2) ** 2;
+  return R * 2 * Math.atan2(Math.sqrt(a), Math.sqrt(1-a));
+}
+
+// Fecha de hoy en formato dd/mm, igual al que usa la app para "fecha de entrega"
+function hoyDDMM() {
+  const d = new Date();
+  const dd = String(d.getDate()).padStart(2, '0');
+  const mm = String(d.getMonth() + 1).padStart(2, '0');
+  return `${dd}/${mm}`;
+}
+
+// Dirección "limpia" para geolocalizar: solo calle+número y localidad, sin "entre calles"
+// ni aclaraciones (esos textos confunden a Google Maps a la hora de ubicar el punto exacto).
+function direccionParaMaps(o) {
+  const partes = [o.direccion, o.localidad || o.zona, 'Argentina'].filter(Boolean);
+  return partes.join(', ');
+}
+
+function loadLocal() {
+  try { return JSON.parse(storageGet(STORAGE_KEY)) || []; }
+  catch (e) { return []; }
+}
+function saveLocal(orders) {
+  storageSet(STORAGE_KEY, JSON.stringify(orders));
+}
+
+const SHEETS_URL_KEY = 'apps_script_url_sanitarios';
+let SHEETS_URL = storageGet(SHEETS_URL_KEY) || '';
+
+async function remoteGetOrders() {
+  if (!SHEETS_URL) return null;
+  try {
+    const res = await fetch(SHEETS_URL + '?action=list');
+    const data = await res.json();
+    return Array.isArray(data) ? data : null;
+  } catch (e) {
+    console.error('No se pudo leer la planilla', e);
+    return null;
+  }
+}
+
+async function remotePost(payload) {
+  if (!SHEETS_URL) return null;
+  try {
+    const res = await fetch(SHEETS_URL, {
+      method: 'POST',
+      headers: { 'Content-Type': 'text/plain;charset=utf-8' },
+      body: JSON.stringify(payload)
+    });
+    return await res.json();
+  } catch (e) {
+    console.error('No se pudo escribir en la planilla', e);
+    return null;
+  }
+}
+
+// Trae los pedidos: de la planilla si está conectada, o del respaldo local si no
+async function fetchOrders() {
+  if (SHEETS_URL) {
+    const remoto = await remoteGetOrders();
+    if (remoto) {
+      ordersCache = remoto;
+      saveLocal(ordersCache); // respaldo local por si se corta la conexión
+      return ordersCache;
+    }
+  }
+  ordersCache = loadLocal();
+  return ordersCache;
+}
+
+async function createOrderInSheet(order) {
+  const nuevo = {
+    id: order.id,
+    sucursal: order.sucursal,
+    vendedor: order.vendedor,
+    zona: order.zona,
+    telefono: order.telefono,
+    cliente: order.cliente,
+    localidad: order.localidad,
+    direccion: order.direccion,
+    entreCalles: order.entreCalles,
+    notaPedido: order.notaPedido,
+    detalle: order.detalle,
+    envio: order.envio,
+    total: order.total,
+    chofer: order.chofer,
+    fecha: order.fecha,
+    estadoEntrega: order.estadoEntrega,
+    reprogramado: false,
+    aclaracion: '',
+    facturado: false,
+    cancelado: false,
+    checklist: null
+  };
+  const orders = loadLocal();
+  orders.push(nuevo);
+  saveLocal(orders);
+  ordersCache = orders;
+  if (SHEETS_URL) await remotePost({ action: 'create', order: nuevo });
+}
+
+async function updateOrderInSheet(id, fields) {
+  const map = {
+    'Fecha de entrega programada': 'fecha',
+    'Reprogramado (Si/No)': 'reprogramado',
+    'Aclaracion del cambio': 'aclaracion',
+    'Facturado (Si/No)': 'facturado',
+    'Chofer asignado': 'chofer',
+    'Estado de entrega': 'estadoEntrega',
+    'Direccion': 'direccion',
+    'EntreCalles': 'entreCalles',
+    'NotaPedido': 'notaPedido',
+    'Cliente/Telefono': 'telefono',
+    'Cliente': 'cliente',
+    'Localidad': 'localidad',
+    'Zona': 'zona',
+    'Detalle del pedido': 'detalle',
+    'Envio': 'envio',
+    'Total': 'total',
+    'Checklist': 'checklist',
+    'Cancelado (Si/No)': 'cancelado'
+  };
+  const patch = {};
+  Object.keys(fields).forEach(k => {
+    const internalKey = map[k];
+    if (!internalKey) return;
+    let val = fields[k];
+    if (val === 'Si') val = true;
+    if (val === 'No') val = false;
+    patch[internalKey] = val;
+  });
+  const orders = loadLocal();
+  const order = orders.find(o => o.id === id);
+  if (order) Object.assign(order, patch);
+  saveLocal(orders);
+  ordersCache = orders;
+  if (SHEETS_URL) await remotePost({ action: 'update', id, fields: patch });
+}
+
+// --- Navegación entre roles ---
+function showRole(name) {
+  ['vendedor','facturacion','chofer','deposito','calendario'].forEach(r => {
+    document.getElementById('view-'+r).classList.toggle('active', r===name);
+    document.getElementById('role-'+r).classList.toggle('active', r===name);
+  });
+  if (name === 'vendedor') renderVendedorList();
+  if (name === 'facturacion') renderFacturacion();
+  if (name === 'chofer') renderChofer();
+  if (name === 'deposito') renderDeposito();
+  if (name === 'calendario') renderCalendario();
+}
+document.getElementById('role-vendedor').onclick = () => showRole('vendedor');
+document.getElementById('role-facturacion').onclick = () => showRole('facturacion');
+document.getElementById('role-chofer').onclick = () => showRole('chofer');
+document.getElementById('role-deposito').onclick = () => showRole('deposito');
+document.getElementById('role-calendario').onclick = () => showRole('calendario');
+
+// --- Parseo del texto de WhatsApp ---
+function parseRaw(text) {
+  const out = { zona: '', telefono: '', cliente: '', fecha: '', direccion: '', entreCalles: '', notaPedido: '', detalle: '', envio: '', total: '' };
+  const phoneM = text.match(/\+54[\d\s-]+/);
+  if (phoneM) out.telefono = phoneM[0].trim();
+  const zonaM = text.match(/^([A-ZÁÉÍÓÚÑ\s]+?)(?=\+54)/);
+  if (zonaM) out.zona = zonaM[0].trim();
+  // El "~Nombre" de la plantilla es el cliente/contacto de la entrega, no el chofer (ese se asigna aparte)
+  const clienteM = text.match(/~([^\n]+?)\s+entrega/i);
+  if (clienteM) out.cliente = clienteM[1].trim();
+  const fechaM = text.match(/entrega\s+(\d{3,4})/i);
+  if (fechaM) {
+    const d = fechaM[1];
+    out.fecha = d.length === 4 ? d.slice(0,2) + '/' + d.slice(2,4) : d;
+  }
+  // [\s\S] en vez de [^\n] para que no se pierda la dirección cuando hay un renglón en blanco antes de ACLARACION/Pedido
+  const dirM = text.match(/Direccion\s*:?\s*([\s\S]+?)(?=ACLARACION|Pedido|$)/i);
+  if (dirM) {
+    const dirCompleta = dirM[1].trim();
+    // Separamos "entre calles" de la dirección principal, para que Maps geolocalice mejor
+    const entreM = dirCompleta.match(/(.*?)\s*,?\s*entre\s+(.+)/i);
+    if (entreM) {
+      out.direccion = entreM[1].trim();
+      out.entreCalles = ('entre ' + entreM[2]).trim();
+    } else {
+      out.direccion = dirCompleta;
+    }
+  }
+  // El texto después de "ACLARACION :" y antes de "Pedido" es una nota del pedido (no confundir con
+  // la aclaración de reprogramación, que es un campo interno distinto)
+  const notaM = text.match(/ACLARACION\s*:?\s*([\s\S]*?)(?=Pedido|$)/i);
+  if (notaM && notaM[1].trim()) out.notaPedido = notaM[1].trim();
+  const detM = text.match(/Pedido\s*:?\s*([\s\S]+?)(?=Envio|Total)/i);
+  if (detM) out.detalle = detM[1].trim();
+  const envioM = text.match(/Envio\s*\$?\s*([\d.,]+)/i);
+  if (envioM) out.envio = envioM[1].trim();
+  const totalM = text.match(/Total\s*\$?\s*([\d.,]+)/i);
+  if (totalM) out.total = totalM[1].trim();
+  return out;
+}
+
+document.getElementById('f-sucursal').onchange = () => {
+  const suc = document.getElementById('f-sucursal').value;
+  const sel = document.getElementById('f-vendedor');
+  const opciones = VENDEDORES_POR_SUCURSAL[suc] || [];
+  sel.innerHTML = opciones.length
+    ? '<option value="">Seleccionar...</option>' + opciones.map(v => `<option value="${v}">${v}</option>`).join('')
+    : '<option value="">Elegí la sucursal primero</option>';
+};
+
+document.getElementById('parse-btn').onclick = () => {
+  const raw = document.getElementById('raw-input').value;
+  if (!raw.trim()) { showAviso('Pegá el texto del pedido en el cuadro de arriba antes de tocar "Interpretar pedido".'); return; }
+  const p = parseRaw(raw);
+  document.getElementById('f-zona').value = p.zona;
+  document.getElementById('f-telefono').value = p.telefono;
+  document.getElementById('f-cliente').value = p.cliente;
+  document.getElementById('f-fecha').value = p.fecha;
+  document.getElementById('f-direccion').value = p.direccion;
+  document.getElementById('f-entrecalles').value = p.entreCalles;
+  document.getElementById('f-notapedido').value = p.notaPedido;
+  document.getElementById('f-detalle').value = p.detalle;
+  document.getElementById('f-envio').value = p.envio;
+  document.getElementById('f-total').value = p.total;
+};
+document.getElementById('clear-btn').onclick = () => {
+  ['raw-input','f-zona','f-localidad','f-telefono','f-cliente','f-chofer','f-fecha','f-direccion','f-entrecalles','f-notapedido','f-detalle','f-envio','f-total'].forEach(id => {
+    document.getElementById(id).value = '';
+  });
+  document.getElementById('f-sucursal').value = '';
+  document.getElementById('f-vendedor').innerHTML = '<option value="">Elegí la sucursal primero</option>';
+};
+
+document.getElementById('save-btn').onclick = async () => {
+  const order = {
+    id: 'pedido_' + Date.now(),
+    sucursal: document.getElementById('f-sucursal').value,
+    vendedor: document.getElementById('f-vendedor').value,
+    zona: document.getElementById('f-zona').value,
+    telefono: document.getElementById('f-telefono').value,
+    cliente: document.getElementById('f-cliente').value,
+    localidad: document.getElementById('f-localidad').value,
+    chofer: document.getElementById('f-chofer').value,
+    fecha: document.getElementById('f-fecha').value,
+    direccion: document.getElementById('f-direccion').value,
+    entreCalles: document.getElementById('f-entrecalles').value,
+    notaPedido: document.getElementById('f-notapedido').value,
+    detalle: document.getElementById('f-detalle').value,
+    envio: document.getElementById('f-envio').value,
+    total: document.getElementById('f-total').value,
+    estadoEntrega: 'pendiente'
+  };
+  if (!order.sucursal) {
+    showAviso('Elegí la sucursal desde la que sale la venta.');
+    return;
+  }
+  if (!order.vendedor) {
+    showAviso('Elegí quién de la sucursal cargó el pedido.');
+    return;
+  }
+  if (!order.direccion && !order.chofer) {
+    showAviso('Completá al menos la dirección o el chofer antes de guardar.');
+    return;
+  }
+  document.getElementById('save-btn').textContent = 'Guardando...';
+  await createOrderInSheet(order);
+  document.getElementById('save-btn').textContent = 'Guardar pedido';
+  document.getElementById('clear-btn').click();
+  renderVendedorList();
+};
+
+document.querySelectorAll('.suc-filtro').forEach(btn => {
+  btn.onclick = () => {
+    vendedorSucursalFiltro = btn.dataset.suc;
+    document.querySelectorAll('.suc-filtro').forEach(b => b.classList.toggle('active', b === btn));
+    renderVendedorList();
+  };
+});
+document.querySelectorAll('.suc-filtro-fact').forEach(btn => {
+  btn.onclick = () => {
+    facturacionSucursalFiltro = btn.dataset.suc;
+    document.querySelectorAll('.suc-filtro-fact').forEach(b => b.classList.toggle('active', b === btn));
+    renderFacturacion();
+  };
+});
+document.querySelectorAll('.suc-filtro-dep').forEach(btn => {
+  btn.onclick = () => {
+    depositoSucursalFiltro = btn.dataset.suc;
+    document.querySelectorAll('.suc-filtro-dep').forEach(b => b.classList.toggle('active', b === btn));
+    renderDeposito();
+  };
+});
+
+async function editarPedido(id) {
+  const order = ordersCache.find(o => o.id === id) || (await fetchOrders()).find(o => o.id === id);
+  if (!order) return;
+  openModalHtml(`
+    <h3 style="margin:0 0 12px;font-size:15px">✏️ Editar pedido</h3>
+    <div class="form-grid">
+      <div><label>Cliente</label><input id="m-cliente" value="${(order.cliente || '').replace(/"/g,'&quot;')}"></div>
+      <div><label>Localidad</label><input id="m-localidad" value="${(order.localidad || '').replace(/"/g,'&quot;')}"></div>
+      <div><label>Dirección</label><input id="m-direccion" value="${(order.direccion || '').replace(/"/g,'&quot;')}"></div>
+      <div><label>Entre calles</label><input id="m-entrecalles" value="${(order.entreCalles || '').replace(/"/g,'&quot;')}"></div>
+      <div><label>Aclaración del pedido</label><input id="m-notapedido" value="${(order.notaPedido || '').replace(/"/g,'&quot;')}"></div>
+      <div><label>Teléfono</label><input id="m-telefono" value="${(order.telefono || '').replace(/"/g,'&quot;')}"></div>
+      <div><label>Zona</label><input id="m-zona" value="${(order.zona || '').replace(/"/g,'&quot;')}"></div>
+      <div><label>Detalle del pedido</label><textarea id="m-detalle" rows="2">${order.detalle || ''}</textarea></div>
+      <div><label>Envío ($)</label><input id="m-envio" value="${(order.envio || '').toString().replace(/"/g,'&quot;')}"></div>
+      <div><label>Total ($)</label><input id="m-total" value="${(order.total || '').toString().replace(/"/g,'&quot;')}"></div>
+    </div>
+    <div style="display:flex;justify-content:flex-end;gap:8px;margin-top:14px">
+      <button id="m-cancel">Cancelar</button>
+      <button class="btn-primary" id="m-save">Guardar cambios</button>
+    </div>
+  `);
+  document.getElementById('m-cancel').onclick = closeModal;
+  document.getElementById('m-save').onclick = async () => {
+    await updateOrderInSheet(id, {
+      'Direccion': document.getElementById('m-direccion').value,
+      'EntreCalles': document.getElementById('m-entrecalles').value,
+      'NotaPedido': document.getElementById('m-notapedido').value,
+      'Cliente/Telefono': document.getElementById('m-telefono').value,
+      'Cliente': document.getElementById('m-cliente').value,
+      'Localidad': document.getElementById('m-localidad').value,
+      'Zona': document.getElementById('m-zona').value,
+      'Detalle del pedido': document.getElementById('m-detalle').value,
+      'Envio': document.getElementById('m-envio').value,
+      'Total': document.getElementById('m-total').value
+    });
+    closeModal();
+    if (document.getElementById('view-vendedor').classList.contains('active')) renderVendedorList();
+    if (document.getElementById('view-facturacion').classList.contains('active')) renderFacturacion();
+    if (document.getElementById('view-deposito').classList.contains('active')) renderDeposito();
+  };
+}
+
+function entregaBadgeClass(e) {
+  if (e === 'pendiente') return 'badge-pendiente';
+  if (e === 'en camino') return 'badge-camino';
+  return 'badge-entregado';
+}
+
+// --- Checklist de carga (depósito) ---
+// Separa el texto libre del pedido en items individuales, ej:
+// "1 inodoro prusia $159.000 1 kit $10.000" -> ["1 inodoro prusia", "1 kit"]
+function splitDetalleItems(detalle) {
+  if (!detalle) return [];
+  const texto = detalle.trim();
+  // Si el detalle tiene varias líneas (como lo pega el vendedor desde WhatsApp),
+  // usamos cada línea tal cual viene, con precio y todo, para no perder información.
+  const porLinea = texto.split('\n').map(t => t.trim()).filter(Boolean);
+  if (porLinea.length > 1) return porLinea;
+  // Una sola línea: probamos separar por patrones "cantidad ... $precio", conservando el precio
+  const conPrecio = [...texto.matchAll(/\d+\s+[^\d$]+?\$\s?[\d.,]+/g)].map(m => m[0].trim());
+  if (conPrecio.length > 0) return conPrecio;
+  // Si no hay precios, separar por "," o " y "
+  const porComa = texto.split(/,| y /i).map(t => t.trim()).filter(Boolean);
+  return porComa.length > 0 ? porComa : [texto];
+}
+
+// Devuelve el checklist del pedido, inicializándolo desde el detalle si todavía no existe
+function getChecklist(order) {
+  if (order.checklist && Array.isArray(order.checklist.items)) return order.checklist;
+  const items = splitDetalleItems(order.detalle).map(texto => ({ texto, cargado: false }));
+  return { verificado: false, items };
+}
+
+// Cola de guardado por pedido: si tildás varios ítems rápido, cada guardado
+// espera a que termine el anterior antes de mandar el siguiente, así no se
+// pisan entre ellos y llegan a la planilla en el orden correcto.
+const colaGuardadoChecklist = {};
+function saveChecklist(id, checklist) {
+  const anterior = colaGuardadoChecklist[id] || Promise.resolve();
+  const actual = anterior
+    .catch(() => {})
+    .then(() => updateOrderInSheet(id, { 'Checklist': checklist }));
+  colaGuardadoChecklist[id] = actual;
+  return actual;
+}
+
+function checklistBadgeHtml(o) {
+  const cl = getChecklist(o);
+  if (cl.verificado) return '<span class="badge badge-facturado">✅ carga verificada</span>';
+  return '<span class="badge badge-sinfacturar">🟡 sin verificar carga</span>';
+}
+
+async function deleteOrderEverywhere(id) {
+  const orders = loadLocal().filter(o => o.id !== id);
+  saveLocal(orders);
+  ordersCache = orders;
+  if (SHEETS_URL) await remotePost({ action: 'delete', id });
+}
+
+async function cancelarPedido(id) {
+  const ok = await showConfirmacion('¿Cancelar este pedido? Se va a borrar de la planilla y de la app. Esta acción NO se puede deshacer.', 'Sí, cancelar y borrar');
+  if (!ok) return;
+  await deleteOrderEverywhere(id);
+  renderVendedorList();
+}
+
+async function renderVendedorList() {
+  const list = document.getElementById('vendedor-list');
+  list.innerHTML = '<p class="empty">Cargando...</p>';
+  let orders = (await fetchOrders()).slice().reverse();
+  if (vendedorSucursalFiltro) orders = orders.filter(o => o.sucursal === vendedorSucursalFiltro);
+  if (orders.length === 0) { list.innerHTML = '<p class="empty">No hay pedidos cargados.</p>'; return; }
+  list.innerHTML = orders.slice(0,8).map(o => `
+    <div class="card">
+      <div class="row">
+        <div>
+          ${pedidoInfoHtml(o)}
+          <p class="order-sub" style="margin:1px 0">🚚 <strong>Chofer:</strong> ${o.chofer || '-'}</p>
+        </div>
+        <div style="display:flex;flex-direction:column;gap:4px;align-items:flex-end">
+          <span class="badge ${entregaBadgeClass(o.estadoEntrega)}">${o.estadoEntrega}</span>
+          <span class="badge ${o.facturado ? 'badge-facturado' : 'badge-sinfacturar'}">${o.facturado ? 'con remito' : 'sin remito'}</span>
+          ${checklistBadgeHtml(o)}
+        </div>
+      </div>
+      ${historialHtml(o)}
+      ${pedidoTotalesHtml(o)}
+      <div class="row-bottom">
+        <div class="actions">
+          <button class="editar-btn" data-id="${o.id}">✏️ Editar</button>
+          <button class="cancelar-btn" data-id="${o.id}">❌ Cancelar</button>
+        </div>
+      </div>
+    </div>
+  `).join('');
+  document.querySelectorAll('.editar-btn').forEach(btn => {
+    btn.onclick = () => editarPedido(btn.dataset.id);
+  });
+  document.querySelectorAll('.cancelar-btn').forEach(btn => {
+    btn.onclick = () => cancelarPedido(btn.dataset.id);
+  });
+}
+
+
+function reprogramar(id) {
+  return new Promise((resolve) => {
+    const order = ordersCache.find(o => o.id === id);
+    if (!order) { resolve(); return; }
+    openModalHtml(`
+      <h3 style="margin:0 0 12px;font-size:15px">📅 Reprogramar entrega</h3>
+      <div class="form-grid">
+        <div><label>Nueva fecha de entrega</label><input id="m-nueva-fecha" placeholder="dd/mm" value="${order.fecha || ''}"></div>
+        <div><label>Motivo / aclaración</label><textarea id="m-aclaracion" rows="2" placeholder="Ej: Faltan 2 duchas, sin stock">${order.aclaracion || ''}</textarea></div>
+      </div>
+      <div style="display:flex;justify-content:flex-end;gap:8px;margin-top:14px">
+        <button id="m-cancel">Cancelar</button>
+        <button class="btn-primary" id="m-save">Guardar</button>
+      </div>
+    `);
+    document.getElementById('m-cancel').onclick = () => { closeModal(); resolve(); };
+    document.getElementById('m-save').onclick = async () => {
+      const nueva = document.getElementById('m-nueva-fecha').value.trim();
+      if (!nueva) { showAviso('Ingresá la nueva fecha de entrega.'); return; }
+      const aclaracion = document.getElementById('m-aclaracion').value;
+      await updateOrderInSheet(id, {
+        'Fecha de entrega programada': nueva,
+        'Reprogramado (Si/No)': 'Si',
+        'Aclaracion del cambio': aclaracion || ''
+      });
+      closeModal();
+      if (document.getElementById('view-vendedor').classList.contains('active')) renderVendedorList();
+      if (document.getElementById('view-facturacion').classList.contains('active')) renderFacturacion();
+      if (document.getElementById('view-chofer').classList.contains('active')) renderChofer();
+      if (document.getElementById('view-deposito').classList.contains('active')) renderDeposito();
+      resolve();
+    };
+  });
+}
+
+function historialHtml(o) {
+  if (!o.aclaracion) return '';
+  return `<p class="order-sub" style="margin-top:4px">🔄 ${o.aclaracion}</p>`;
+}
+
+// Link a Google Maps directo a este pedido (un solo destino, sin armar ruta con otros)
+function mapsLinkUrl(o) {
+  return `https://www.google.com/maps/dir/?api=1&destination=${encodeURIComponent(direccionParaMaps(o))}&travelmode=driving`;
+}
+
+// Bloque de datos del pedido, con las mismas etiquetas y el mismo orden en TODAS las tarjetas
+// (día de entrega, zona, teléfono, cliente, dirección) para evitar confusión entre pestañas.
+function pedidoInfoHtml(o, opciones) {
+  const opts = opciones || {};
+  return `
+    ${opts.ocultarFecha ? '' : `<p class="order-sub" style="margin:1px 0">📅 <strong>Día de entrega:</strong> ${o.fecha || '-'}${o.reprogramado ? ' <span class="badge badge-sinfacturar">reprogramado</span>' : ''}</p>`}
+    <p class="order-sub" style="margin:1px 0">📍 <strong>Zona:</strong> ${o.zona || '-'}${o.localidad ? ' · <strong>Localidad:</strong> ' + o.localidad : ''}</p>
+    <p class="order-sub" style="margin:1px 0">📞 <strong>Teléfono:</strong> ${o.telefono || '-'}</p>
+    <p class="order-sub" style="margin:1px 0">👤 <strong>Cliente:</strong> ${o.cliente || '-'}</p>
+    <p class="order-sub" style="margin:1px 0">🏠 <strong>Dirección:</strong> ${o.direccion ? `<a href="${mapsLinkUrl(o)}" target="_blank" style="color:var(--info);text-decoration:underline">${o.direccion} 🗺️</a>` : 'Sin dirección'}${o.entreCalles ? ' (' + o.entreCalles + ')' : ''}</p>
+    ${o.notaPedido ? `<p class="order-sub" style="margin:1px 0">📝 <strong>Aclaración:</strong> ${o.notaPedido}</p>` : ''}
+    ${opts.ocultarSucursal ? '' : `<p class="order-sub" style="margin:1px 0">🏬 <strong>Sucursal:</strong> ${o.sucursal || 'Sin sucursal'}${o.vendedor ? ' · ' + o.vendedor : ''}</p>`}
+  `;
+}
+
+// Detalle del pedido con precios, envío y total — siempre visible, incluida la vista de Depósito
+function pedidoTotalesHtml(o) {
+  return `
+    <p class="order-detail"><strong>Pedido:</strong> ${o.detalle || '-'}</p>
+    <p class="order-sub" style="margin:1px 0"><strong>Envío:</strong> $${o.envio || '0'}</p>
+    <p class="order-total" style="margin-top:2px"><strong>Total:</strong> $${o.total || '-'}</p>
+  `;
+}
+
+// Campo + botón para asignar/cambiar el chofer, con datalist de sugerencias
+// pero permitiendo escribir cualquier nombre nuevo (no depende de que ya exista antes)
+function choferAssignHtml(o) {
+  return `
+    <div style="display:flex;gap:6px;align-items:center;flex-wrap:wrap;margin:4px 0">
+      <span style="font-size:13px">🚚 <strong>Chofer:</strong></span>
+      <input class="chofer-input" data-id="${o.id}" list="choferes-conocidos" value="${(o.chofer || '').replace(/"/g,'&quot;')}" placeholder="Nombre del chofer" style="font-size:13px;padding:4px 8px;width:150px">
+      <button class="chofer-asignar-btn" data-id="${o.id}" style="padding:4px 8px;font-size:12px">💾 Asignar</button>
+    </div>
+  `;
+}
+
+// Engancha los botones "Asignar chofer" recién renderizados; rerenderFn se llama al terminar
+function wireChoferAssign(rerenderFn) {
+  const datalist = document.getElementById('choferes-conocidos');
+  if (datalist) {
+    const usados = ordersCache.map(o => o.chofer).filter(Boolean);
+    const choferesUnicos = [...new Set([...CHOFERES_CONOCIDOS, ...usados])];
+    datalist.innerHTML = choferesUnicos.map(c => `<option value="${c}">`).join('');
+  }
+  document.querySelectorAll('.chofer-asignar-btn').forEach(btn => {
+    btn.onclick = async () => {
+      const id = btn.dataset.id;
+      const input = document.querySelector(`.chofer-input[data-id="${CSS.escape(id)}"]`);
+      const nombre = input ? input.value.trim() : '';
+      if (!nombre) { showAviso('Escribí el nombre del chofer antes de asignar.'); return; }
+      btn.textContent = '...';
+      await updateOrderInSheet(id, { 'Chofer asignado': nombre });
+      rerenderFn();
+    };
+  });
+}
+
+async function renderFacturacion() {
+  const list = document.getElementById('facturacion-list');
+  list.innerHTML = '<p class="empty">Cargando...</p>';
+  let todos = (await fetchOrders()).filter(o => !o.facturado && !o.cancelado);
+  if (facturacionSucursalFiltro) todos = todos.filter(o => o.sucursal === facturacionSucursalFiltro);
+  const pendientes = todos.slice().reverse();
+  if (pendientes.length === 0) { list.innerHTML = '<p class="empty">No hay pedidos pendientes de remitar.</p>'; return; }
+  list.innerHTML = pendientes.map(o => `
+    <div class="card">
+      <div class="row">
+        <div>
+          ${pedidoInfoHtml(o)}
+        </div>
+        <div style="display:flex;flex-direction:column;gap:4px;align-items:flex-end">
+          <span class="badge ${entregaBadgeClass(o.estadoEntrega)}">${o.estadoEntrega}</span>
+          ${checklistBadgeHtml(o)}
+        </div>
+      </div>
+      ${historialHtml(o)}
+      ${choferAssignHtml(o)}
+      ${pedidoTotalesHtml(o)}
+      <div class="row-bottom">
+        <div class="actions">
+          <button class="editar-btn-rem" data-id="${o.id}">✏️ Editar</button>
+          <button class="reprogramar-btn" data-id="${o.id}">📅 Reprogramar</button>
+          <button class="btn-primary facturar-btn" data-id="${o.id}">🧾 Marcar con remito</button>
+        </div>
+      </div>
+    </div>
+  `).join('');
+  document.querySelectorAll('.facturar-btn').forEach(btn => {
+    btn.onclick = async () => {
+      btn.textContent = 'Guardando...';
+      await updateOrderInSheet(btn.dataset.id, { 'Facturado (Si/No)': 'Si' });
+      renderFacturacion();
+    };
+  });
+  document.querySelectorAll('.reprogramar-btn').forEach(btn => {
+    btn.onclick = () => reprogramar(btn.dataset.id);
+  });
+  document.querySelectorAll('.editar-btn-rem').forEach(btn => {
+    btn.onclick = () => editarPedido(btn.dataset.id);
+  });
+  wireChoferAssign(renderFacturacion);
+}
+
+async function renderChofer() {
+  const input = document.getElementById('chofer-name');
+  const list = document.getElementById('chofer-list');
+  const zonaFilter = document.getElementById('chofer-zona-filter');
+  const soloHoy = document.getElementById('chofer-solo-hoy');
+  const sugerirStatus = document.getElementById('sugerir-status');
+  suggestedOrder = null;
+  sugerirStatus.textContent = '';
+
+  function poblarChoferes() {
+    const usados = ordersCache.map(o => o.chofer).filter(Boolean);
+    const choferesUnicos = [...new Set([...CHOFERES_CONOCIDOS, ...usados])];
+    const valorActual = input.value;
+    input.innerHTML = '<option value="">Seleccioná un chofer...</option>' +
+      choferesUnicos.map(c => `<option value="${c}">${c}</option>`).join('');
+    if (choferesUnicos.includes(valorActual)) input.value = valorActual;
+  }
+  poblarChoferes();
+
+  function getMineBase() {
+    const name = input.value.trim().toLowerCase();
+    if (!name) return null;
+    let mine = ordersCache.filter(o => (o.chofer || '').toLowerCase() === name && !o.cancelado);
+    mine = choferTab === 'pendiente'
+      ? mine.filter(o => o.estadoEntrega !== 'entregado')
+      : mine.filter(o => o.estadoEntrega === 'entregado');
+    if (zonaFilter.value) mine = mine.filter(o => (o.zona || '') === zonaFilter.value);
+    if (soloHoy.checked) mine = mine.filter(o => (o.fecha || '') === hoyDDMM());
+    return mine;
+  }
+
+  function poblarZonas() {
+    const name = input.value.trim().toLowerCase();
+    const misPedidos = name ? ordersCache.filter(o => (o.chofer || '').toLowerCase() === name) : [];
+    const zonasUnicas = [...new Set(misPedidos.map(o => o.zona).filter(Boolean))];
+    const valorActual = zonaFilter.value;
+    zonaFilter.innerHTML = '<option value="">Todas las zonas</option>' +
+      zonasUnicas.map(z => `<option value="${z}">${z}</option>`).join('');
+    if (zonasUnicas.includes(valorActual)) zonaFilter.value = valorActual;
+  }
+
+  async function update() {
+    const name = input.value.trim().toLowerCase();
+    if (!name) { list.innerHTML = '<p class="empty">Elegí tu nombre arriba para ver tus entregas.</p>'; return; }
+    list.innerHTML = '<p class="empty">Cargando...</p>';
+    await fetchOrders();
+    poblarChoferes();
+    poblarZonas();
+    let mine = getMineBase();
+    if (mine.length === 0) {
+      list.innerHTML = `<p class="empty">No hay entregas ${choferTab === 'pendiente' ? 'pendientes' : 'entregadas'} con estos filtros.</p>`;
+      return;
+    }
+    if (suggestedOrder) {
+      mine = mine.slice().sort((a, b) => {
+        const da = suggestedOrder[a.id] ? suggestedOrder[a.id].distanceKm : Infinity;
+        const db = suggestedOrder[b.id] ? suggestedOrder[b.id].distanceKm : Infinity;
+        return da - db;
+      });
+    }
+    list.innerHTML = mine.map((o, i) => {
+      const sug = suggestedOrder && suggestedOrder[o.id];
+      return `
+      <div class="card">
+        <div class="row">
+          <div>
+            ${sug ? `<p class="order-sub" style="margin:1px 0"><strong>#${i+1} sugerido</strong> · ~${sug.distanceKm.toFixed(1)} km del depósito</p>` : ''}
+            ${pedidoInfoHtml(o)}
+          </div>
+          <div style="display:flex;flex-direction:column;gap:4px;align-items:flex-end">
+            <span class="badge ${entregaBadgeClass(o.estadoEntrega)}">${o.estadoEntrega}</span>
+            ${checklistBadgeHtml(o)}
+          </div>
+        </div>
+        ${historialHtml(o)}
+        ${pedidoTotalesHtml(o)}
+        <div class="row-bottom">
+          <div class="actions">
+            ${o.telefono ? `<a href="tel:${o.telefono.replace(/\D/g,'')}"><button>📞 Llamar</button></a>` : ''}
+            ${o.telefono ? `<a href="https://wa.me/${o.telefono.replace(/\D/g,'')}" target="_blank"><button class="btn-whatsapp">WhatsApp</button></a>` : ''}
+            ${o.estadoEntrega === 'pendiente' ? `<button class="camino-btn" data-id="${o.id}">🚚 En camino</button>` : ''}
+            ${o.estadoEntrega !== 'entregado' ? `<button class="btn-primary entregado-btn" data-id="${o.id}">✅ Entregado</button>` : ''}
+          </div>
+        </div>
+      </div>
+    `;
+    }).join('');
+    document.querySelectorAll('.camino-btn').forEach(btn => {
+      btn.onclick = async () => {
+        const orders = loadLocal();
+        const order = orders.find(o => o.id === btn.dataset.id);
+        const cl = order ? getChecklist(order) : null;
+        if (cl && !cl.verificado) {
+          const seguir = await showConfirmacion('Depósito todavía no confirmó que se cargó todo este pedido. ¿Salir igual?', 'Salir igual');
+          if (!seguir) return;
+        }
+        await updateOrderInSheet(btn.dataset.id, { 'Estado de entrega': 'en camino' });
+        update();
+      };
+    });
+    document.querySelectorAll('.entregado-btn').forEach(btn => {
+      btn.onclick = async () => {
+        await updateOrderInSheet(btn.dataset.id, { 'Estado de entrega': 'entregado' });
+        update();
+      };
+    });
+  }
+
+  document.getElementById('sugerir-btn').onclick = async () => {
+    const name = input.value.trim().toLowerCase();
+    if (!name) { showAviso('Escribí tu nombre primero.'); return; }
+    await fetchOrders();
+    const mine = getMineBase().filter(o => o.direccion);
+    if (mine.length === 0) { showAviso('No hay direcciones para sugerir un orden con estos filtros.'); return; }
+    sugerirStatus.textContent = `Calculando distancias para ${mine.length} entrega(s)...`;
+    const depot = await geocodeAddress(DEPOT_ADDRESS);
+    if (!depot) {
+      sugerirStatus.textContent = 'No se pudo ubicar el depósito. Probá de nuevo en unos segundos.';
+      return;
+    }
+    const resultado = {};
+    for (const o of mine) {
+      const coords = await geocodeAddress(direccionParaMaps(o));
+      if (coords) {
+        resultado[o.id] = { distanceKm: haversineKm(depot.lat, depot.lon, coords.lat, coords.lon) };
+      }
+      sugerirStatus.textContent = `Calculando distancias... (${Object.keys(resultado).length}/${mine.length})`;
+      await new Promise(r => setTimeout(r, 1000)); // respeta el límite de 1 consulta/seg de Nominatim
+    }
+    const sinUbicar = mine.filter(o => !resultado[o.id]).length;
+    suggestedOrder = resultado;
+    sugerirStatus.textContent = sinUbicar > 0
+      ? `Orden sugerido según cercanía al depósito. ${sinUbicar} dirección(es) no se pudieron ubicar y quedaron al final.`
+      : 'Orden sugerido según cercanía al depósito (línea recta). El tránsito real puede variar.';
+    update();
+  };
+
+  input.onchange = () => { suggestedOrder = null; sugerirStatus.textContent = ''; update(); };
+  zonaFilter.onchange = () => { suggestedOrder = null; sugerirStatus.textContent = ''; update(); };
+  soloHoy.onchange = () => { suggestedOrder = null; sugerirStatus.textContent = ''; update(); };
+  document.getElementById('ctab-pend').onclick = () => {
+    choferTab = 'pendiente';
+    document.getElementById('ctab-pend').classList.add('active');
+    document.getElementById('ctab-entreg').classList.remove('active');
+    suggestedOrder = null; sugerirStatus.textContent = '';
+    update();
+  };
+  document.getElementById('ctab-entreg').onclick = () => {
+    choferTab = 'entregado';
+    document.getElementById('ctab-entreg').classList.add('active');
+    document.getElementById('ctab-pend').classList.remove('active');
+    suggestedOrder = null; sugerirStatus.textContent = '';
+    update();
+  };
+  update();
+}
+
+let depositoTab = 'pendiente';
+
+async function renderDeposito() {
+  const input = document.getElementById('deposito-name');
+  const list = document.getElementById('deposito-list');
+
+  async function update() {
+    list.innerHTML = '<p class="empty">Cargando...</p>';
+    const all = await fetchOrders();
+    let pedidos = all.filter(o => o.estadoEntrega !== 'entregado' && !o.cancelado);
+    if (depositoSucursalFiltro) pedidos = pedidos.filter(o => o.sucursal === depositoSucursalFiltro);
+    pedidos = depositoTab === 'pendiente'
+      ? pedidos.filter(o => !getChecklist(o).verificado)
+      : pedidos.filter(o => getChecklist(o).verificado);
+    pedidos = pedidos.slice().reverse();
+    if (pedidos.length === 0) {
+      list.innerHTML = `<p class="empty">No hay pedidos ${depositoTab === 'pendiente' ? 'por verificar' : 'verificados'}.</p>`;
+      return;
+    }
+    list.innerHTML = pedidos.map(o => {
+      const cl = getChecklist(o);
+      const todoCargado = cl.items.length === 0 || cl.items.every(it => it.cargado);
+      return `
+      <div class="card" data-order="${o.id}">
+        <div class="row">
+          <div>
+            ${pedidoInfoHtml(o)}
+            ${choferAssignHtml(o)}
+          </div>
+          ${checklistBadgeHtml(o)}
+        </div>
+        ${historialHtml(o)}
+        <p class="small-muted" style="margin:10px 0 4px">Ítems a cargar (con precio, para controlar contra el total):</p>
+        <div style="margin:0 0 10px">
+          ${cl.items.length === 0 ? '<p class="small-muted">No se pudieron detectar ítems del detalle. Verificá manualmente contra el texto del pedido.</p>' : cl.items.map((it, idx) => `
+            <label style="display:flex;align-items:center;gap:8px;font-size:13px;padding:4px 0">
+              <input type="checkbox" class="item-check" data-order="${o.id}" data-idx="${idx}" style="width:auto" ${it.cargado ? 'checked' : ''} ${cl.verificado ? 'disabled' : ''}>
+              <span>${it.texto}</span>
+            </label>
+          `).join('')}
+        </div>
+        <div class="row-bottom">
+          <p class="order-total">Envío: $${o.envio || '0'} · Total: $${o.total || '-'}</p>
+          <div class="actions">
+            ${!cl.verificado && cl.items.length > 0 ? `<button class="reiniciar-btn" data-id="${o.id}">🔄 Destildar todo</button>` : ''}
+            ${!cl.verificado ? `<button class="falta-btn" data-id="${o.id}">❌ Falta algo / reprogramar</button>` : ''}
+            ${!cl.verificado ? `<button class="btn-primary verificar-btn" data-id="${o.id}" ${todoCargado ? '' : 'disabled'}>☑️ Confirmar carga completa</button>` : `<button class="reabrir-btn" data-id="${o.id}">↩️ Reabrir checklist</button>`}
+          </div>
+        </div>
+      </div>
+    `;
+    }).join('');
+
+    document.querySelectorAll('.item-check').forEach(chk => {
+      chk.onchange = () => {
+        const id = chk.dataset.order;
+        const idx = parseInt(chk.dataset.idx, 10);
+        const orders = loadLocal();
+        const order = orders.find(o => o.id === id);
+        if (!order) return;
+        const cl = getChecklist(order);
+        cl.items[idx].cargado = chk.checked;
+        saveChecklist(id, cl);
+        // Habilita/deshabilita el botón de confirmar sin re-renderizar todo (evita perder el scroll)
+        const card = chk.closest('[data-order]');
+        const todoCargado = cl.items.every(it => it.cargado);
+        const btn = card.querySelector('.verificar-btn');
+        if (btn) btn.disabled = !todoCargado;
+      };
+    });
+    document.querySelectorAll('.verificar-btn').forEach(btn => {
+      btn.onclick = () => {
+        const id = btn.dataset.id;
+        const orders = loadLocal();
+        const order = orders.find(o => o.id === id);
+        if (!order) return;
+        const cl = getChecklist(order);
+        cl.verificado = true;
+        cl.verificadoPor = input.value.trim() || 'Depósito';
+        saveChecklist(id, cl);
+        update();
+      };
+    });
+    document.querySelectorAll('.reabrir-btn').forEach(btn => {
+      btn.onclick = () => {
+        const id = btn.dataset.id;
+        const orders = loadLocal();
+        const order = orders.find(o => o.id === id);
+        if (!order) return;
+        const cl = getChecklist(order);
+        cl.verificado = false;
+        saveChecklist(id, cl);
+        update();
+      };
+    });
+    document.querySelectorAll('.reiniciar-btn').forEach(btn => {
+      btn.onclick = async () => {
+        const id = btn.dataset.id;
+        const ok = await showConfirmacion('¿Destildar todos los ítems de este pedido para volver a empezar?', 'Sí, destildar');
+        if (!ok) return;
+        const orders = loadLocal();
+        const order = orders.find(o => o.id === id);
+        if (!order) return;
+        const cl = getChecklist(order);
+        cl.items.forEach(it => { it.cargado = false; });
+        saveChecklist(id, cl);
+        update();
+      };
+    });
+    document.querySelectorAll('.falta-btn').forEach(btn => {
+      btn.onclick = async () => {
+        await reprogramar(btn.dataset.id);
+        update();
+      };
+    });
+    wireChoferAssign(update);
+  }
+
+  document.getElementById('dtab-pend').onclick = () => {
+    depositoTab = 'pendiente';
+    document.getElementById('dtab-pend').classList.add('active');
+    document.getElementById('dtab-ok').classList.remove('active');
+    update();
+  };
+  document.getElementById('dtab-ok').onclick = () => {
+    depositoTab = 'verificado';
+    document.getElementById('dtab-ok').classList.add('active');
+    document.getElementById('dtab-pend').classList.remove('active');
+    update();
+  };
+  update();
+}
+
+async function renderCalendario() {
+  const list = document.getElementById('calendario-list');
+  list.innerHTML = '<p class="empty">Cargando...</p>';
+  const orders = await fetchOrders();
+  const conFecha = orders.filter(o => o.fecha && !o.cancelado);
+  if (conFecha.length === 0) { list.innerHTML = '<p class="empty">No hay entregas programadas con fecha.</p>'; return; }
+
+  const grupos = {};
+  conFecha.forEach(o => {
+    const key = o.fecha;
+    if (!grupos[key]) grupos[key] = [];
+    grupos[key].push(o);
+  });
+
+  const fechasOrdenadas = Object.keys(grupos).sort((a, b) => {
+    const parse = (f) => {
+      const partes = f.split('/');
+      return partes.length === 2 ? parseInt(partes[1]) * 100 + parseInt(partes[0]) : 0;
+    };
+    return parse(a) - parse(b);
+  });
+
+  list.innerHTML = fechasOrdenadas.map(fecha => `
+    <div class="card">
+      <p style="font-weight:600;font-size:15px;margin:0 0 10px">📅 Día de entrega: ${fecha}</p>
+      ${grupos[fecha].map(o => `
+        <div style="padding:8px 0;border-top:1px solid var(--border)">
+          <div class="row" style="margin-bottom:2px">
+            <div>${pedidoInfoHtml(o, { ocultarFecha: true, ocultarSucursal: true })}</div>
+            <span class="badge ${entregaBadgeClass(o.estadoEntrega)}">${o.estadoEntrega}</span>
+          </div>
+          <p class="order-sub" style="margin:1px 0">🚚 <strong>Chofer:</strong> ${o.chofer || '-'}</p>
+        </div>
+      `).join('')}
+    </div>
+  `).join('');
+}
+
+function actualizarSyncStatus() {
+  const el = document.getElementById('sync-status');
+  el.innerHTML = SHEETS_URL
+    ? '🟢 Conectado a Google Sheets — todos ven los mismos pedidos'
+    : '🔌 Sin conectar — cada dispositivo guarda sus propios pedidos. <button id="conectar-ahora" style="padding:2px 8px;font-size:12px">Conectar</button>';
+  const btn = document.getElementById('conectar-ahora');
+  if (btn) btn.onclick = abrirConfigSheets;
+}
+
+function abrirConfigSheets() {
+  openModalHtml(`
+    <h3 style="margin:0 0 8px;font-size:15px">⚙️ Conexión con Google Sheets</h3>
+    <p class="small-muted" style="margin:0 0 10px">Pegá acá la URL de la Web App de Apps Script (termina en /exec). Una vez guardada, este dispositivo va a leer y escribir los pedidos en esa planilla.</p>
+    <input id="m-sheets-url" placeholder="https://script.google.com/macros/s/AKfycb.../exec" value="${SHEETS_URL}">
+    <p id="m-sheets-test-result" class="small-muted" style="min-height:18px"></p>
+    <div style="display:flex;justify-content:space-between;gap:8px;margin-top:10px;flex-wrap:wrap">
+      <button id="m-sheets-quitar">Quitar conexión</button>
+      <div style="display:flex;gap:8px">
+        <button id="m-cancel">Cerrar</button>
+        <button class="btn-primary" id="m-sheets-guardar">Probar y guardar</button>
+      </div>
+    </div>
+  `);
+  document.getElementById('m-cancel').onclick = closeModal;
+  document.getElementById('m-sheets-quitar').onclick = () => {
+    SHEETS_URL = '';
+    storageRemove(SHEETS_URL_KEY);
+    closeModal();
+    actualizarSyncStatus();
+  };
+  document.getElementById('m-sheets-guardar').onclick = async () => {
+    const url = document.getElementById('m-sheets-url').value.trim();
+    const resultado = document.getElementById('m-sheets-test-result');
+    if (!url) { resultado.textContent = 'Pegá una URL primero.'; return; }
+    resultado.textContent = 'Probando conexión...';
+    try {
+      const res = await fetch(url + '?action=list');
+      const data = await res.json();
+      if (!Array.isArray(data)) throw new Error('Respuesta inesperada');
+      SHEETS_URL = url;
+      storageSet(SHEETS_URL_KEY, url);
+      closeModal();
+      actualizarSyncStatus();
+      const activo = document.querySelector('.roles button.active');
+      if (activo) showRole(activo.id.replace('role-',''));
+    } catch (e) {
+      resultado.textContent = '❌ No se pudo conectar. Revisá que la URL sea correcta y que el script esté publicado como "cualquier usuario".';
+    }
+  };
+}
+document.getElementById('config-btn').onclick = abrirConfigSheets;
+actualizarSyncStatus();
+
+showRole('vendedor');
+</script>
+</body>
+</html>
